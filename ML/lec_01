@@ -1,1 +1,189 @@
+# SciKit-Learn
 
+import seaborn as sns
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+iris = sns.load_dataset("iris")
+print(iris.head())
+
+# print(type(iris))
+# print(type(iris.values))
+# print(iris.values.shape)
+# print(iris.columns)
+# print(iris.index)
+# sns.pairplot(iris, hue="species")
+# plt.show()
+
+# Строки - образцы - отдельный объект (sample)
+# Столбцы - признаки (feature)
+# Матрица признаков [число образцов на число признаков] - признаки - НЕзависимая переменная
+# Целевой массив (target, label) [1 на число образцов] - зависимая переменная
+
+X_iris = iris.drop("species", axis=1)
+# print(X_iris)
+
+y_iris = iris["species"]
+# print(y_iris)
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier
+
+iris = sns.load_dataset("iris")
+
+# Оставляем только setosa и versicolor, два признака
+data_df = iris[iris["species"].isin(["setosa", "versicolor")][["sepal_length", "petal_length", "species"]].copy()
+data_df["species"] = data_df["species"].map({"setosa": 1, "versicolor": 2})
+
+data_of_setosa = data_df[data_df["species"] == 1]
+data_of_versicolor = data_df[data_df["species"] == 2]
+
+plt.scatter(data_of_setosa["sepal_length"], data_of_setosa["petal_length"])
+plt.scatter(data_of_versicolor["sepal_length"], data_of_versicolor["petal_length"])
+
+X = data_df[["sepal_length", "petal_length"]]
+y = data_df["species"]
+
+model = DecisionTreeClassifier()
+model.fit(X, y)
+
+x1_p = np.linspace(min(data_df["sepal_length"]), max(data_df["sepal_length"]), 100)
+x2_p = np.linspace(min(data_df["petal_length"]), max(data_df["petal_length"]), 100)
+
+X1_p, X2_p = np.meshgrid(x1_p, x2_p)
+print(X1_p.shape)
+
+X_p = pd.DataFrame(np.vstack([X1_p.ravel(), X2_p.ravel()]).T, columns=["sepal_length", "petal_length"])
+
+print(X_p.head())
+
+y_p = model.predict(X_p)
+
+print(y_p)
+
+plt.contourf(
+    X1_p,
+    X2_p,
+    y_p.reshape(X1_p.shape),
+    alpha=0.3,
+    levels=[0, 2.5, 3.5]
+)
+
+plt.show()
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import BaggingClassifier
+from sklearn.ensemble import RandomForestClassifier
+
+iris = sns.load_dataset("iris")
+
+data_df_A = iris[iris["species"].isin(["setosa", "versicolor")][["sepal_length", "petal_length", "species"]].copy()
+data_df_A["species"] = data_df_A["species"].map({"setosa": 1, "versicolor": 2})
+
+data_of_setosa = data_df_A[data_df_A["species"] == 1]
+data_of_versicolor = data_df_A[data_df_A["species"] == 2]
+
+X = data_df_A[["sepal_length", "petal_length"]]
+y = data_df_A["species"]
+
+x1_p = np.linspace(min(data_df_A["sepal_length"]), max(data_df_A["sepal_length"]), 100)
+x2_p = np.linspace(min(data_df_A["petal_length"]), max(data_df_A["petal_length"]), 100)
+X1_p, X2_p = np.meshgrid(x1_p, x2_p)
+X_p = pd.DataFrame(np.vstack([X1_p.ravel(), X2_p.ravel()]).T, columns=["sepal_length", "petal_length"])
+
+max_depth = [1, 3, 5, 7]
+
+fig, ax = plt.subplots(2, 4, sharex="col", sharey="row")
+
+j = 0
+for md in max_depth:
+    model = DecisionTreeClassifier(max_depth=md)
+    model.fit(X, y)
+
+    y_p = model.predict(X_p)
+
+    ax[0, j].scatter(data_of_setosa["sepal_length"], data_of_setosa["petal_length"])
+    ax[0, j].scatter(data_of_versicolor["sepal_length"], data_of_versicolor["petal_length"])
+
+    ax[1, j].contourf(X1_p, X2_p, y_p.reshape(X1_p.shape), alpha=0.3, levels=[0, 2.5, 3.5])
+    j += 1
+
+# Bagging
+model2 = DecisionTreeClassifier(max_depth=3)
+bagging = BaggingClassifier(model2, n_estimators=10)
+bagging.fit(X, y)
+
+y1_p = bagging.predict(X_p)
+
+ax[0, 0].contourf(X1_p, X2_p, y1_p.reshape(X1_p.shape), alpha=0.3, levels=[0, 1.5, 2.5, 3.5])
+
+# RandomForest
+model3 = RandomForestClassifier(max_depth=3, n_estimators=10, max_samples=0.6, random_state=1)
+model3.fit(X, y)
+
+y3_p = model3.predict(X_p)
+
+ax[0, 2].contourf(
+    X1_p, X2_p, y3_p.reshape(X1_p.shape), alpha=0.3, levels=[0, 1.5, 2.5, 3.5]
+)
+
+plt.show()
+
+# + простые модели + быстро решаются + параллелизм
+# + голосование
+# + непараметрическая - эффективная работа с данными
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from sklearn.decomposition import PCA
+
+iris = sns.load_dataset("iris")
+data_setosa = iris[iris["species"] == "setosa"][["sepal_length", "petal_length"]].values
+
+X = data_setosa[:, 0]
+Y = data_setosa[:, 1]
+
+pca = PCA(n_components=2)
+pca.fit(data_setosa)
+
+print("1")
+print(pca.components_)
+print(pca.mean_)
+print(pca.explained_variance_)
+
+plt.scatter(X, Y)
+plt.scatter(pca.mean_[0], pca.mean_[1])
+
+# 1
+plt.plot(
+    [pca.mean_[0], pca.mean_[0] + pca.components_[0][0] * np.sqrt(pca.explained_variance_[0])],
+    [pca.mean_[1], pca.mean_[1] + pca.components_[0][1] * np.sqrt(pca.explained_variance_[0])]
+)
+
+# 2
+plt.plot(
+    [pca.mean_[0], pca.mean_[0] + pca.components_[1][0] * np.sqrt(pca.explained_variance_[1])],
+    [pca.mean_[1], pca.mean_[1] + pca.components_[1][1] * np.sqrt(pca.explained_variance_[1])]
+)
+
+plt.show()
+
+pca1 = PCA(n_components=1)
+pca1.fit(data_setosa)
+
+X_pca1 = pca1.transform(data_setosa)
+
+print(data_setosa.shape)
+print(X_pca1.shape)
+
+# plt.show()
