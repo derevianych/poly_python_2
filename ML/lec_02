@@ -1,0 +1,110 @@
+from tensorflow.keras.preprocessing import image
+import matplotlib.pyplot as plt
+import numpy as np
+
+# 1. Загрузка и ресайз
+img_path = "./digital_python-25-26/data/cat.png"
+img = image.load_img(img_path, target_size=(224, 224))
+plt.imshow(img)
+plt.show()
+
+# 2. Конвертация в массив
+img_array = image.img_to_array(img)
+print("Shape:", img_array.shape)  # (224, 224, 3)
+print("Pixel at [100,100]:", img_array[100, 100])
+print("Min/Max:", np.min(img_array), np.max(img_array))  # 0.0 / 255.0
+
+# 3. Добавление размерности батча и предобработка под модель
+img_batch = np.expand_dims(img_array, axis=0)  # (1, 224, 224, 3)
+
+from tensorflow.keras.applications.resnet50 import preprocess_input
+img_preprocessed = preprocess_input(img_batch)
+print("Preprocessed shape:", img_preprocessed.shape)
+
+import math
+from tensorflow.keras.preprocessing import image
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import Input, Dense, Dropout, GlobalAveragePooling2D
+from tensorflow.keras.applications.mobilenet import MobileNet, preprocess_input
+from tensorflow.keras.optimizers import Adam
+
+# --- Конфигурация ---
+TRAIN_DATA_DIR = "./digital_python-25-26/data/train_data"
+VALIDATION_DATA_DIR = "./digital_python-25-26/data/val_data"
+TRAIN_SAMPLES = 500
+VALIDATION_SAMPLES = 500
+NUM_CLASSES = 2  # кошка / собака
+IMG_SIZE = 224
+BATCH_SIZE = 64
+
+# --- Генераторы данных ---
+train_datagen = image.ImageDataGenerator(
+    preprocessing_function=preprocess_input,
+    rotation_range=20,
+    width_shift_range=0.2,
+    height_shift_range=0.2,
+    zoom_range=0.2,
+)
+val_datagen = image.ImageDataGenerator(preprocessing_function=preprocess_input)
+
+train_gen = train_datagen.flow_from_directory(
+    TRAIN_DATA_DIR, target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE, shuffle=True, class_mode="categorical"
+)
+val_gen = val_datagen.flow_from_directory(
+    VALIDATION_DATA_DIR, target_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE, shuffle=False, class_mode="categorical"
+)
+
+# --- Transfer Learning (MobileNet) ---
+base_model = MobileNet(weights='imagenet', include_top=False)
+for layer in base_model.layers:
+    layer.trainable = False  # Замораживаем базу
+
+inputs = Input(shape=(IMG_SIZE, IMG_SIZE, 3))
+x = base_model(inputs)
+x = GlobalAveragePooling2D()(x)
+x = Dense(64, activation='relu')(x)
+x = Dropout(0.5)(x)
+outputs = Dense(NUM_CLASSES, activation='softmax')(x)
+
+target_model = Model(inputs=inputs, outputs=outputs)
+
+target_model.compile(
+    loss='categorical_crossentropy',
+    optimizer=Adam(),
+    metrics=['acc']
+)
+
+# --- Обучение ---
+num_steps = math.ceil(float(TRAIN_SAMPLES) / BATCH_SIZE)
+target_model.fit(
+    train_gen,
+    steps_per_epoch=num_steps,
+    epochs=7,
+    validation_data=val_gen,
+    validation_steps=num_steps,
+)
+
+# Сохранение обученной модели для следующего файла
+target_model.save("./digital_python-25-26/data/our_model.h5")
+
+import numpy as np
+from tensorflow.keras.preprocessing import image
+from tensorflow.keras.models import load_model
+from tensorflow.keras.applications.resnet50 import preprocess_input
+
+# 1. Подготовка тестового изображения (те же шаги, что в lec_18.py)
+img_path = "./digital_python-25-26/data/cat.png"
+img = image.load_img(img_path, target_size=(224, 224))
+img_array = image.img_to_array(img)
+img_batch = np.expand_dims(img_array, axis=0)
+img_preprocessed = preprocess_input(img_batch)
+
+# 2. Загрузка обученной модели
+model = load_model("./digital_python-25-26/data/our_model.h5")
+
+# 3. Предсказание
+prediction = model.predict(img_preprocessed)
+print("Probabilities:", prediction)  # Например: [[0.92 0.08]]
+print("Predicted class:", np.argmax(prediction))  # 0 или 1
