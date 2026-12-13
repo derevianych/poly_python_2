@@ -1,3 +1,8 @@
+'''
+Для обработки файла необходимо использовать команду
+python3 motor_diag.py 'file_name.wav'
+'''
+
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
@@ -7,38 +12,33 @@ from scipy.signal import spectrogram, find_peaks, welch, butter, filtfilt
 import sys
 from datetime import datetime
 
-def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2000):
-    """
-    Продвинутая диагностика мотора с учетом реальных оборотов.
-    Результаты сохраняются в PNG и TXT файлы.
-    """
-    
-    # Создаем   
+def motor_diagnostic(file_path, known_rpm = None, min_freq = 20, max_freq = 2000):
+# 20 герц - ниже слышимого порога; 2000 герц - выше гармоники 8Х для типовых частот моторов
+
     report_lines = []
-    
-    def log(message):
-        """Функция для одновременного вывода в консоль и сохранения в отчет"""
+
+    def log(message):   # функция выводит в консоль и сохрарянет в файл одновременно
         print(message)
         report_lines.append(message)
-    
-    # Заголовок отчета
-    log("="*70)
-    log("ДИАГНОСТИКА ЭЛЕКТРОДВИГАТЕЛЯ МЕТОДОМ ФУРЬЕ-АНАЛИЗА")
+
+    log("="*70) # граница заголовка
+    log('!ДИАГНОСТИКА ЭЛЕКТРОДВИГАТЕЛЯ МЕТОДОМ ФУРЬЕ-АНАЛИЗА!')
     log("="*70)
     log(f"Дата и время анализа: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     log(f"Анализируемый файл: {file_path}")
-    
-    # 1. Загрузка и предобработка
+
+
+    # 1. Загрузка и предварительная обработка
     try:
-        sample_rate, data = wavfile.read(file_path)
+        sample_rate, data = wavfile.read(file_path) # Определяем частоту дискретизации файла
     except Exception as e:
         log(f"Ошибка загрузки файла: {e}")
         return
     
     if len(data.shape) > 1:
         data = np.mean(data, axis=1)
-    
-    # Нормализация
+
+        # Нормализация
     data = data / np.max(np.abs(data))
     duration = len(data) / sample_rate
     
@@ -88,20 +88,20 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
                 fundamental_candidates.append((f[p], Pxx_db[p], has_harmonics))
     
     # Выбор основной частоты
-    if known_rpm:
+    if known_rpm: # если частота известна, то это сильно поможет анализу, по умолчанию она неизвестна и подбирается автоматически
         fundamental_freq = known_rpm / 60.0
         log(f"\nЗаданы известные обороты: {known_rpm} об/мин ({fundamental_freq:.2f} Гц)")
     elif fundamental_candidates:
         fundamental_candidates.sort(key=lambda x: x[1], reverse=True)
-        
-        # ========== ВОТ ЭТИ 5 СТРОК ==========
-        # Проверка на паттерн "критический дисбаланс" (1X и 2X почти равны)
+
+
+        # Проверка на поломку рода "критический дисбаланс" (1Х и 2Х почти равны по мощности в децибелах)
         if len(fundamental_candidates) >= 2:
             f1, f2 = fundamental_candidates[0][0], fundamental_candidates[1][0]
             if abs(max(f1, f2) / min(f1, f2) - 2.0) < 0.1:
                 if abs(fundamental_candidates[0][1] - fundamental_candidates[1][1]) < 3:
                     fundamental_freq = min(f1, f2)
-                    log(f"\n⚠️ ОБНАРУЖЕН ПАТТЕРН КРИТИЧЕСКОГО ДИСБАЛАНСА!")
+                    log(f"\n!!!ОБНАРУЖЕН ПАТТЕРН КРИТИЧЕСКОГО ДИСБАЛАНСА!!!")
                     log(f"   Выбрана меньшая частота как 1X: {fundamental_freq:.2f} Гц")
                 else:
                     fundamental_freq = fundamental_candidates[0][0]
@@ -109,7 +109,6 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
                 fundamental_freq = fundamental_candidates[0][0]
         else:
             fundamental_freq = fundamental_candidates[0][0]
-        # =====================================
         
         rpm_est = fundamental_freq * 60
         log(f"Частота вращения принята: {fundamental_freq:.2f} Гц ({rpm_est:.0f} об/мин)")
@@ -128,7 +127,8 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
             log("  - Короткое замыкание или искрение (хаотичный шум)")
             log("  - Двигатель не вращается")
             log("  - Слишком тихая запись или сильные помехи")
-    
+
+
     # 6. Детальный анализ пиков
     log("\n" + "="*70)
     log("СПЕКТРАЛЬНЫЙ АНАЛИЗ")
@@ -138,7 +138,7 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
     log("\n10 самых мощных частотных составляющих:")
     sorted_peaks = sorted(zip(f[peaks], Pxx_db[peaks]), key=lambda x: x[1], reverse=True)
     for i, (freq, level) in enumerate(sorted_peaks[:10], 1):
-        log(f"  {i:2}. {freq:8.2f} Гц  |  Уровень: {level:6.2f} dB")
+        log(f"  {i:2}. {freq:8.2f} Гц  /  Уровень: {level:6.2f} dB")
     
     if fundamental_freq:
         rpm = fundamental_freq * 60
@@ -149,7 +149,7 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
         log(f"\nБазовая частота (1X): {fundamental_freq:.2f} Гц ({rpm:.0f} об/мин)\n")
         
         harmonics_analysis = []
-        log("Множитель | Ожидаемая  | Фактическая | Уровень  | Отклонение | Значимость")
+        log("Множитель - Ожидаемая  - Фактическая - Уровень  - Отклонение - Значимость")
         log("-"*70)
         
         for mult in [0.5, 1, 2, 3, 4, 5, 6, 7, 8]:
@@ -166,11 +166,11 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
             if deviation < 5 and level > -80:
                 severity = "ВЫСОКАЯ" if level > -60 else "СРЕДНЯЯ" if level > -70 else "НИЗКАЯ"
                 harmonics_analysis.append((mult, target, closest_freq, level, deviation, severity))
-                log(f"   {mult:4.1f}X   | {target:8.2f}   | {closest_freq:8.2f}    | {level:6.2f} |    {deviation:5.2f}%   | {severity}")
+                log(f"   {mult:4.1f}X   / {target:8.2f}   / {closest_freq:8.2f}    / {level:6.2f} /    {deviation:5.2f}%   / {severity}")
             elif deviation < 10:
-                log(f"   {mult:4.1f}X   | {target:8.2f}   | {closest_freq:8.2f}    | {level:6.2f} |    {deviation:5.2f}%   | СЛАБЫЙ")
+                log(f"   {mult:4.1f}X   / {target:8.2f}   / {closest_freq:8.2f}    / {level:6.2f} /    {deviation:5.2f}%   / СЛАБЫЙ")
             else:
-                log(f"   {mult:4.1f}X   | {target:8.2f}   |     --     |   --   |     --    | ОТСУТСТВУЕТ")
+                log(f"   {mult:4.1f}X   / {target:8.2f}   /     --     /   --   /     --    / ОТСУТСТВУЕТ")
         
                 # Диагностические заключения
         log("\n" + "="*70)
@@ -180,57 +180,56 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
         issues_found = []
         max_severity_score = 0  # 0 - нет проблем, 1 - низкая, 2 - средняя, 3 - критическая
         
-        # Проверяем дробные гармоники (КРИТИЧЕСКИЙ ДЕФЕКТ)
+        # Проверка дробных гармоники (КРИТ. ДЕФЕКТ)
         fractional_issues = [h for h in harmonics_analysis if h[0] in [0.5, 1.5, 2.5, 3.5]]
         if fractional_issues:
             issues_found.append("ДРОБНЫЕ ГАРМОНИКИ (КРИТИЧЕСКИЙ)")
             max_severity_score = max(max_severity_score, 3)
-            log("\n🔴 КРИТИЧЕСКИЙ ДЕФЕКТ: ОБНАРУЖЕНЫ ДРОБНЫЕ ГАРМОНИКИ")
+            log("\n!!!!!КРИТИЧЕСКИЙ ДЕФЕКТ: ОБНАРУЖЕНЫ ДРОБНЫЕ ГАРМОНИКИ!!!!")
             log("   Это указывает на серьезные механические повреждения:")
             log("   • Трещина вала ротора")
             log("   • Износ шпонки или шлицевого соединения")
             log("   • Люфт в подшипнике скольжения")
             log("   • Ослабление посадки подшипника на валу")
-            log("   ⚠ ОСТОРОЖНО: ВОЗМОЖЕН КРИТИЧЕСКИЙ ДИСБАЛАНС")
-            log("   ❌ РЕКОМЕНДАЦИЯ: Немедленная остановка и ревизия мотора! ")
-            log("   ❌ РЕКОМЕНДАЦИЯ: Cначала устранить дисбаланс и повторить анализ. ")
+            log("   !! ОСТОРОЖНО: ВОЗМОЖЕН КРИТИЧЕСКИЙ ДИСБАЛАНС")
+            log("   !! РЕКОМЕНДАЦИЯ: Немедленная остановка и техосмотр мотора! ")
+            log("   !! РЕКОМЕНДАЦИЯ: Cначала устранить дисбаланс и повторить анализ. ")
             log("   Разница амплитуд (1X-2X) > 15 dB-Норма ; 8 - 15 dB - Умеренный; < 8 dB - Сильный ")
-            
-        
-        # Проверяем высокие гармоники (СРЕДНИЙ ДЕФЕКТ)
+
+
+        # Проверка высоких гармоник (СРЕДНИЙ ДЕФЕКТ)
         high_harmonics = [h for h in harmonics_analysis if h[0] in [2, 3, 4] and h[5] in ["ВЫСОКАЯ", "СРЕДНЯЯ"]]
         if high_harmonics:
                     
-            # ========== ВОТ ЭТИ 3 СТРОКИ ==========
-            # Если 2X почти равна 1X или громче — это КРИТИЧЕСКИЙ дисбаланс
+            # Если 2X почти равна 1X или громче — это критически!
             harmonic_2x = next((h for h in high_harmonics if h[0] == 2), None)
             if harmonic_2x:
                 level_1x = next(h[3] for h in harmonics_analysis if h[0] == 1)
                 level_2x = harmonic_2x[3]
                 if level_1x - level_2x < 3:  # Разница < 3 dB
                     max_severity_score = 3
-                    log("\n🔴 КРИТИЧЕСКИЙ ДИСБАЛАНС: 2X гармоника почти равна 1X!")
+                    log("\n!!!!!КРИТИЧЕСКИЙ ДИСБАЛАНС: 2X гармоника почти равна 1X!!!!!")
                     log(f"   Разница 1X-2X = {level_1x - level_2x:.1f} dB")
-            # =====================================
+
             issues_found.append("УСИЛЕННЫЕ ГАРМОНИКИ (СРЕДНИЙ)")
             max_severity_score = max(max_severity_score, 2)
-            log("\n🟡 СРЕДНИЙ ДЕФЕКТ: УСИЛЕННЫЕ ВЫСОКИЕ ГАРМОНИКИ")
+            log("\n!!!СРЕДНИЙ ДЕФЕКТ: УСИЛЕННЫЕ ВЫСОКИЕ ГАРМОНИКИ!!!")
             if any(h[0] == 2 for h in high_harmonics):
                 log("   • 2X гармоника усилена:")
                 log("     - Дисбаланс ротора")
                 log("     - Несоосность валов")
                 log("     - Ослабление крепления мотора к раме")
-                log("     ⚠️ РЕКОМЕНДАЦИЯ: Проверить балансировку и соосность при плановом ТО")
+                log("     !!! РЕКОМЕНДАЦИЯ: Проверить балансировку и соосность при плановом ТО")
             if any(h[0] == 3 for h in high_harmonics):
                 log("   • 3X гармоника усилена:")
                 log("     - Износ муфты или неправильная центровка")
                 log("     - Проблемы с лопастями вентилятора")
-                log("     ⚠️ РЕКОМЕНДАЦИЯ: Проверить соединительную муфту")
+                log("     !!! РЕКОМЕНДАЦИЯ: Проверить соединительную муфту")
             if any(h[0] == 4 for h in high_harmonics):
                 log("   • 4X гармоника усилена:")
                 log("     - Дефект подшипника качения (частота тел качения)")
                 log("     - Проблемы с ременной передачей")
-                log("     ⚠️ РЕКОМЕНДАЦИЯ: Заменить подшипники при ближайшем обслуживании")
+                log("     !!! РЕКОМЕНДАЦИЯ: Заменить подшипники при ближайшем обслуживании")
         
         # Анализ подшипниковых частот (НИЗКИЙ ДЕФЕКТ)
         bearing_peaks = peaks[(f[peaks] > 500) & (f[peaks] < 2000)]
@@ -244,43 +243,44 @@ def advanced_motor_diagnostic(file_path, known_rpm=None, min_freq=20, max_freq=2
             if non_harmonic:
                 issues_found.append("ПОДШИПНИКОВЫЕ ЧАСТОТЫ (НИЗКИЙ)")
                 max_severity_score = max(max_severity_score, 1)
-                log("\n🟢 НЕЗНАЧИТЕЛЬНЫЙ ДЕФЕКТ: ПОДШИПНИКОВЫЕ ШУМЫ")
+                log("\n!НЕЗНАЧИТЕЛЬНЫЙ ДЕФЕКТ: ПОДШИПНИКОВЫЕ ШУМЫ")
                 log("   Обнаружены высокочастотные негармонические пики:")
                 log("   • Возможен начальный износ подшипников качения")
                 log("   • Небольшой недостаток смазки")
                 log(f"   Подозрительные частоты: {', '.join([f'{nf:.0f}' for nf in non_harmonic[:5]])} Гц")
-                log("   ℹ️ РЕКОМЕНДАЦИЯ: Контроль состояния при следующем ТО")
+                log("   ℹ РЕКОМЕНДАЦИЯ: Контроль состояния при следующем ТО")
         
         if not issues_found:
             max_severity_score = 0
-            log("\n✅ ЗНАЧИМЫХ ОТКЛОНЕНИЙ НЕ ОБНАРУЖЕНО")
+            log("\n ЗНАЧИМЫХ ОТКЛОНЕНИЙ НЕ ОБНАРУЖЕНО =)")
             log("   Спектр вибрации в пределах нормы.")
             log("   Двигатель, вероятно, исправен.")
         
-        # ИТОГОВАЯ ОЦЕНКА СОСТОЯНИЯ (по максимальному весу)
+        # ИТОГОВАЯ ОЦЕНКА СОСТОЯНИЯ (по максимальному весу гармоники)
         log("\n" + "="*70)
         log("ИТОГОВАЯ ОЦЕНКА СОСТОЯНИЯ")
         log("="*70)
         
         if max_severity_score == 3:
-            log("\n🔴 КРИТИЧЕСКОЕ СОСТОЯНИЕ")
+            log("\n!!!!! КРИТИЧЕСКОЕ СОСТОЯНИЕ")
             log("   Обнаружены дефекты, угрожающие целостности оборудования.")
-            log("   ❌ ЭКСПЛУАТАЦИЯ ЗАПРЕЩЕНА!")
+            log("   !!!!! ЭКСПЛУАТАЦИЯ ЗАПРЕЩЕНА!")
             log("   Требуется немедленная остановка и ремонт.")
         elif max_severity_score == 2:
-            log("\n🟡 ТРЕБУЕТ ВНИМАНИЯ")
+            log("\n!!! ТРЕБУЕТ ВНИМАНИЯ")
             log("   Обнаружены отклонения от нормы средней тяжести.")
-            log("   ⚠️ Рекомендуется провести обслуживание в течение недели.")
+            log("   !!! Рекомендуется провести обслуживание в течение недели.")
         elif max_severity_score == 1:
-            log("\n🟢 УДОВЛЕТВОРИТЕЛЬНОЕ")
+            log("\n! УДОВЛЕТВОРИТЕЛЬНОЕ")
             log("   Обнаружены незначительные отклонения.")
-            log("   ✅ Можно продолжать эксплуатацию с периодическим контролем.")
+            log("   ! Можно продолжать эксплуатацию с периодическим контролем.")
         else:
-            log("\n🟢 ХОРОШЕЕ")
+            log("\n ХОРОШЕЕ =)")
             log("   Значимых дефектов не обнаружено.")
-            log("   ✅ Двигатель исправен.")
-    
-    # 7. Визуализация с аннотациями
+            log("   Двигатель исправен. =)")
+
+
+    # 7. Создание графического отображения проведенного анализа
     plt.figure(figsize=(16, 10))
     
     # Спектрограмма
@@ -339,10 +339,11 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         file_path = sys.argv[1]
         known_rpm = int(sys.argv[2]) if len(sys.argv) > 2 else None
-        advanced_motor_diagnostic(file_path, known_rpm)
+        motor_diagnostic(file_path, known_rpm)
     else:
         print("Использование: python motor_diag.py файл.wav [обороты]")
         print("Пример: python motor_diag.py motor.wav 3000")
         print("\nРезультаты будут сохранены в:")
         print("  - файл_wav_diagnostic.png (график)")
         print("  - файл_wav_report.txt (текстовый отчет)")
+
